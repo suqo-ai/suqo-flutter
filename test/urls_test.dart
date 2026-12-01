@@ -137,6 +137,24 @@ void main() {
       );
     });
 
+    test("hands eSewa's https App Link to the OS, not the WebView", () {
+      final nav = classifyNavigation('https://rc-links.esewa.com.np/pay/VkQ=');
+      expect(nav.kind, NavigationKind.handoff);
+      expect(nav.scheme, 'https');
+      expect(classifyNavigation('https://links.esewa.com.np/pay/VkQ=').kind,
+          NavigationKind.handoff);
+    });
+
+    test('does not hand off an unrelated https host containing "esewa"', () {
+      expect(classifyNavigation('https://notesewa.com.np/pay/x').kind,
+          NavigationKind.allow);
+      expect(
+        classifyNavigation('https://rc-links.esewa.com.np.evil.test/pay/x')
+            .kind,
+        NavigationKind.allow,
+      );
+    });
+
     test('hands off a bank app deeplink', () {
       final nav = classifyNavigation('fonepayApp://payment/?emandate=abc');
       expect(nav.kind, NavigationKind.handoff);

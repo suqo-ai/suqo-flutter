@@ -105,6 +105,28 @@ const Set<String> kBlockedSchemes = {'javascript', 'data', 'file', 'blob'};
 
 final RegExp _schemeRe = RegExp(r'^([a-z][a-z0-9+.-]*):', caseSensitive: false);
 
+/// Host of an absolute URL, lowercased; null for anything unparseable. No `Uri.parse` — a
+/// malformed authority throws there, and this is a best-effort check, not a navigation gate.
+final RegExp _hostRe = RegExp(r'^[a-z][a-z0-9+.-]*://(?:[^/?#@]*@)?([^/?#:]+)',
+    caseSensitive: false);
+
+String? _hostOf(String url) =>
+    _hostRe.firstMatch(url.trim())?.group(1)?.toLowerCase();
+
+/// https hosts that mean "hand this to the OS", not "load it as a page".
+///
+/// eSewa's mobile `deeplink` is an https App Link rather than a custom scheme like Fonepay's
+/// `fonepayApp://` — so unlike a custom scheme, a WebView's navigation delegate has no signal
+/// in the URL itself telling it this is an app handoff and not a normal page load. Left as
+/// `allow`, the single-use link gets requested by the WebView's own navigation before Android
+/// ever hands it to the eSewa app — the app then opens to report the link already spent.
+/// Listed here so it is lifted to the OS before the WebView ever requests it, same as every
+/// other handoff. Mirrors `APP_LINK_HANDOFF_HOSTS` in the React Native SDK (`src/urls.ts`).
+const Set<String> kAppLinkHandoffHosts = {
+  'rc-links.esewa.com.np',
+  'links.esewa.com.np',
+};
+
 /// Classifies a navigation.
 ///
 /// The interesting case is [NavigationKind.handoff]. ConnectIPS and NPS hand off to bank apps
@@ -123,6 +145,10 @@ Navigation classifyNavigation(String url) {
 
   final scheme = (match.group(1) ?? '').toLowerCase();
   if (scheme == 'http' || scheme == 'https') {
+    final host = _hostOf(url);
+    if (host != null && kAppLinkHandoffHosts.contains(host)) {
+      return Navigation(NavigationKind.handoff, scheme);
+    }
     return Navigation(NavigationKind.allow, scheme);
   }
   // about:blank, the initial load.
