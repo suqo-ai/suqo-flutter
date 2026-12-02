@@ -78,6 +78,63 @@ String buildCheckoutUrl(
   return url;
 }
 
+final RegExp _httpOriginRe = RegExp(r'^https?://[^/?#]*', caseSensitive: false);
+final RegExp _schemeAuthorityRe =
+    RegExp(r'^([a-z][a-z0-9+.-]*)://', caseSensitive: false);
+
+/// The scheme, host and port of an http(s) URL — everything up to the first `/`, `?` or `#`.
+/// Returns [url] unchanged if it is not an http(s) URL with an origin to extract.
+///
+/// Used to rebase a deep link onto the checkout session's actual, already-trusted origin —
+/// see [resumeFromUrl] on [SuqoCheckout]. Only ever applied to a session's own url, which
+/// [buildCheckoutUrl] already guarantees is http(s) — never to the deep link itself, which
+/// typically names no real host at all (see [pathAndQueryOf]).
+String originOf(String url) {
+  final trimmed = url.trim();
+  final match = _httpOriginRe.firstMatch(trimmed);
+  return match != null ? match.group(0)! : trimmed;
+}
+
+/// Everything after the origin: path, query and fragment.
+///
+/// For an http(s) URL this strips the scheme and host like [originOf]'s complement. For
+/// anything else — a custom scheme, which is what a deep link actually is — there is no real
+/// host to strip: `myapp://payment-success?x=1` has nothing resembling DNS between `://` and
+/// the query string, so the whole remainder is the path, exactly how a platform's own deep
+/// linking already routes such a link (`myapp://profile/123` → route `/profile/123`, not
+/// host `profile` path `/123`). Treating `payment-success` as an authority component and
+/// discarding it the way a strict URI parse would is the one thing this function exists to
+/// avoid.
+String pathAndQueryOf(String url) {
+  final trimmed = url.trim();
+  final match = _schemeAuthorityRe.firstMatch(trimmed);
+  if (match == null) {
+    return trimmed; // no scheme/authority marker: already a bare path
+  }
+
+  final scheme = (match.group(1) ?? '').toLowerCase();
+  final rest = trimmed.substring(match.end);
+  if (scheme == 'http' || scheme == 'https') {
+    return rest.replaceFirst(RegExp(r'^[^/?#]*'), '');
+  }
+  return rest.startsWith('/') ? rest : '/$rest';
+}
+
+/// Appends the app's own return link onto the checkout URL, as `#appSuccessUrl=<encoded>`.
+///
+/// Rides in the hash, not the query string, for the same reason the browser SDK puts its
+/// host origin there: NPS appends its own return parameters with a literal `?` rather than
+/// `&`, so anything added to a query string that reaches a gateway comes back mangled. A hash
+/// never leaves the WebView.
+///
+/// Returns [url] unchanged when [appSuccessUrl] is null or blank: most integrations need
+/// nothing here, and an empty `#appSuccessUrl=` would be worse than no hash at all — something
+/// present for the checkout page to fail trying to use.
+String withAppSuccessUrl(String url, String? appSuccessUrl) {
+  if (appSuccessUrl == null || appSuccessUrl.trim().isEmpty) return url;
+  return '$url#appSuccessUrl=${Uri.encodeComponent(appSuccessUrl.trim())}';
+}
+
 /// What the WebView should do with a navigation it is about to start.
 enum NavigationKind {
   /// Let the WebView load it.

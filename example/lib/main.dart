@@ -1,5 +1,13 @@
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:suqo_checkout/suqo_checkout.dart';
+
+/// This example's own return link, declared in AndroidManifest.xml (an intent-filter on
+/// `.MainActivity`) and Info.plist (`CFBundleURLTypes`). Passed as `appSuccessUrl` below, and
+/// matched against incoming deep links in [_HomePageState._listenForDeepLinks].
+const String kAppSuccessUrl = 'suqoexample://payment-success';
 
 /// Drives the SDK against either a real checkout or the mock server.
 ///
@@ -50,11 +58,51 @@ class _HomePageState extends State<HomePage> {
   final List<SuqoEvent> _events = <SuqoEvent>[];
   String _lastOutcome = '(nothing yet)';
 
+  final AppLinks _appLinks = AppLinks();
+  StreamSubscription<Uri>? _appLinksSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenForDeepLinks();
+  }
+
   @override
   void dispose() {
+    _appLinksSubscription?.cancel();
     _baseUrl.dispose();
     _sessionId.dispose();
     super.dispose();
+  }
+
+  /// Hands a gateway's own return — `suqoexample://payment-success?…`, arriving outside the
+  /// checkout WebView entirely — to `SuqoCheckout.resumeFromUrl`, which re-navigates the
+  /// still-open checkout to its real `/payment-success` page. Nothing here settles the
+  /// payment directly off this URL's query string; the page still runs its own verification.
+  ///
+  /// `app_links` is this example's choice, not the package's: `SuqoCheckout.resumeFromUrl`
+  /// takes a plain `String` and does not care how the host app actually received it — a
+  /// different app using `go_router`, `uni_links`, or its own platform channel would wire
+  /// this exactly the same way.
+  void _listenForDeepLinks() {
+    _appLinksSubscription = _appLinks.uriLinkStream.listen((uri) {
+      if (!uri.toString().startsWith(kAppSuccessUrl)) return;
+      final resumed = SuqoCheckout.resumeFromUrl(uri.toString());
+      debugPrint(
+        '[suqo example] deep link: $uri → '
+        '${resumed ? 'resumed' : 'no open checkout'}',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            resumed
+                ? 'Deep link resumed the open checkout'
+                : 'Deep link arrived with no checkout open',
+          ),
+        ),
+      );
+    });
   }
 
   Future<void> _pay() async {
@@ -71,6 +119,11 @@ class _HomePageState extends State<HomePage> {
         // Empty means "let mode decide" — mirrors how baseUrl overrides mode in the SDK.
         baseUrl: _baseUrl.text.trim().isEmpty ? null : _baseUrl.text.trim(),
         onEvent: (event) => setState(() => _events.add(event)),
+        // eSewa only: lets it hand control back to this app directly (via the
+        // `suqoexample://` scheme declared in AndroidManifest.xml / Info.plist) instead of
+        // SUQO's shared checkout domain. See `_listenForDeepLinks` above, the route this
+        // actually lands on.
+        appSuccessUrl: kAppSuccessUrl,
       );
 
       if (!mounted) return;

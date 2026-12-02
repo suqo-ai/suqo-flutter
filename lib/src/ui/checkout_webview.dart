@@ -14,6 +14,7 @@ class WebViewHandlers {
     required this.onLoadEnd,
     required this.onLoadError,
     this.onReloader,
+    this.onNavigator,
   });
 
   final void Function(InboundMessage message) onMessage;
@@ -29,6 +30,13 @@ class WebViewHandlers {
   /// right while still loading it and wrong once the buyer has moved on to a gateway —
   /// that would throw away their payment session. This reloads where they actually are.
   final void Function(Future<void> Function() reload)? onReloader;
+
+  /// Hands the screen a way to navigate the WebView to a different URL in place.
+  ///
+  /// The same controller as [onReloader]'s, kept alive across the navigation — used by
+  /// `SuqoCheckout.resumeFromUrl` to re-navigate an already-open checkout to its own
+  /// `/payment-success` once a deep link delivers a gateway's return outside the WebView.
+  final void Function(Future<void> Function(String url) navigate)? onNavigator;
 }
 
 /// The WebView the checkout page runs in.
@@ -193,6 +201,12 @@ class _CheckoutWebViewState extends State<CheckoutWebView> {
     // The screen keeps this for a post-`ready` retry, where remounting the WebView would
     // reload the original checkout URL and discard a gateway session.
     widget.handlers.onReloader?.call(() => _controller.reload());
+
+    // Same controller, a different destination: `resumeFromUrl`'s way of re-navigating this
+    // same WebView to the checkout page's own return route, rather than reloading where it
+    // already is.
+    widget.handlers.onNavigator
+        ?.call((String url) => _controller.loadRequest(Uri.parse(url)));
   }
 
   /// Whether [pageUrl] is served from the same origin as the checkout page.

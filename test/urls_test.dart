@@ -89,6 +89,88 @@ void main() {
     });
   });
 
+  group('originOf', () {
+    test('extracts scheme, host and port from an http(s) url', () {
+      expect(
+          originOf('https://test.suqo.ai/c/abc?x=1#y'), 'https://test.suqo.ai');
+      expect(originOf('http://10.0.2.2:3000/c/abc'), 'http://10.0.2.2:3000');
+    });
+
+    test('returns a bare path unchanged, having nothing to extract', () {
+      expect(originOf('/payment-success?pidx=1'), '/payment-success?pidx=1');
+    });
+  });
+
+  group('pathAndQueryOf', () {
+    test(
+        'strips the origin of an http(s) url, keeping path, query and fragment',
+        () {
+      expect(
+        pathAndQueryOf('https://test.suqo.ai/payment-success?pidx=abc#frag'),
+        '/payment-success?pidx=abc#frag',
+      );
+    });
+
+    test('returns a bare path unchanged', () {
+      expect(
+          pathAndQueryOf('/payment-success?pidx=1'), '/payment-success?pidx=1');
+    });
+
+    test(
+        'treats a custom scheme\'s whole remainder as the path, not an authority',
+        () {
+      // `suqoexample://payment-success?pidx=1` has no real host to strip —
+      // "payment-success" is the path a platform's own deep linking already routes to, not
+      // a hostname a strict URI parse would discard.
+      expect(
+        pathAndQueryOf('suqoexample://payment-success?pidx=1'),
+        '/payment-success?pidx=1',
+      );
+    });
+
+    test('adds the leading slash a bare custom-scheme remainder is missing',
+        () {
+      expect(
+          pathAndQueryOf('suqoexample://payment-success'), '/payment-success');
+    });
+
+    test('rebuilds a trusted checkout URL from a deep link with no real origin',
+        () {
+      const deepLink = 'suqoexample://payment-success?pidx=mock123';
+      expect(
+        originOf('https://test.suqo.ai/c/abc') + pathAndQueryOf(deepLink),
+        'https://test.suqo.ai/payment-success?pidx=mock123',
+      );
+    });
+  });
+
+  group('withAppSuccessUrl', () {
+    const checkoutUrl = 'https://test.suqo.ai/c/abc-123';
+
+    test("appends the app's own return link as a hash, not a query param", () {
+      expect(
+        withAppSuccessUrl(checkoutUrl, 'suqoexample://payment-success'),
+        '$checkoutUrl#appSuccessUrl=suqoexample%3A%2F%2Fpayment-success',
+      );
+    });
+
+    test(
+        'percent-encodes a value that itself carries a fragment, like an intent:// wrapper',
+        () {
+      const value = 'intent://payment-success#Intent;scheme=suqoexample;end';
+      final result = withAppSuccessUrl(checkoutUrl, value);
+      expect(
+          result, '$checkoutUrl#appSuccessUrl=${Uri.encodeComponent(value)}');
+      expect(result.indexOf('#'), result.lastIndexOf('#'));
+    });
+
+    test('leaves the url unchanged when nothing is given', () {
+      expect(withAppSuccessUrl(checkoutUrl, null), checkoutUrl);
+      expect(withAppSuccessUrl(checkoutUrl, ''), checkoutUrl);
+      expect(withAppSuccessUrl(checkoutUrl, '   '), checkoutUrl);
+    });
+  });
+
   group('resolveBaseUrl', () {
     test('defaults to the sandbox origin when neither is given', () {
       // Defaulting to live would mean an app that configured nothing takes real money.
