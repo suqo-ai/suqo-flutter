@@ -21,6 +21,7 @@ class SuqoProvider extends InheritedWidget {
     this.loadingLabel,
     this.debug,
     this.onEvent,
+    this.appSuccessUrl,
   });
 
   /// `live` → `app.suqo.ai`, `sandbox` → `test.suqo.ai`. Defaults to sandbox.
@@ -44,6 +45,17 @@ class SuqoProvider extends InheritedWidget {
   /// A debug stream for the host's own logging. Not a payment signal — the outcome is.
   final SuqoEventSink? onEvent;
 
+  /// This app's own return link, for a gateway that can hand control back to it directly
+  /// instead of SUQO's shared checkout domain — which no single app can claim ownership of
+  /// via Android App Links / iOS Universal Links.
+  ///
+  /// Used today by eSewa only, and only when set. A plain custom scheme is enough on both
+  /// platforms — `myapp://payment-success` — reaching the checkout page as
+  /// `#appSuccessUrl=<encoded>` on the checkout URL. Pair it with [SuqoCheckout.resumeFromUrl]
+  /// on the receiving end. Leave unset and eSewa behaves exactly as it did before this
+  /// existed.
+  final String? appSuccessUrl;
+
   /// The nearest provider, or null when none is mounted.
   ///
   /// Reads without registering a dependency. `SuqoCheckout.open` is called from a tap
@@ -65,5 +77,6 @@ class SuqoProvider extends InheritedWidget {
       title != oldWidget.title ||
       loadingLabel != oldWidget.loadingLabel ||
       debug != oldWidget.debug ||
-      onEvent != oldWidget.onEvent;
+      onEvent != oldWidget.onEvent ||
+      appSuccessUrl != oldWidget.appSuccessUrl;
 }

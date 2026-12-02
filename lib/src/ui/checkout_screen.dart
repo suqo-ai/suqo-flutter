@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import '../bridge.dart';
 import '../handoff.dart';
 import '../log.dart';
+import '../resume.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../types.dart';
+import '../urls.dart';
 import 'checkout_webview.dart';
 import 'error_state.dart';
 import 'header.dart';
@@ -76,6 +78,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// Reloads whatever the WebView is showing. Supplied by the WebView once it exists.
   Future<void> Function()? _reload;
 
+  /// Navigates the WebView to a different URL in place. Supplied by the WebView once it
+  /// exists — used by [_resumeFromUrl], never by a retry (that's [_reload]).
+  Future<void> Function(String url)? _navigate;
+
   Timer? _aliveTimer;
   Timer? _readyTimer;
 
@@ -94,6 +100,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   void initState() {
     super.initState();
+    // At most one checkout screen is ever pushed at a time — `SuqoCheckout.open` awaits the
+    // previous one closing before a host could reasonably call it again — so this simply
+    // claims the slot; there is nothing to race with.
+    activeResumeHandler = _resumeFromUrl;
     _emit(SuqoEvent.open(widget.session.sessionId));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final queued = _queued;
@@ -112,8 +122,41 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   @override
   void dispose() {
+    // Only clears the slot if it is still this screen's — a second screen that has already
+    // claimed it (there should never be one, but dispose order under a host's own navigation
+    // is not this package's to guarantee) must not be undone by an earlier one tearing down.
+    if (identical(activeResumeHandler, _resumeFromUrl)) {
+      activeResumeHandler = null;
+    }
     _clearTimers();
     super.dispose();
+  }
+
+  /// Re-navigates this screen's WebView to a URL delivered outside it.
+  ///
+  /// Only the path, query and fragment of [url] are used; they are combined with
+  /// [widget.url]'s own, already-resolved origin — a deep link typically carries no real
+  /// origin of its own (a custom scheme is not a host), and even if it did, the session's
+  /// origin is the only one ever trusted. This is a transport for those query parameters
+  /// into the checkout page's own return route, never a shortcut around it: the page still
+  /// runs the same verification call and still posts its own result, exactly as it would
+  /// reaching that route by a normal in-page navigation. Nothing here settles the checkout
+  /// directly from [url]'s own contents.
+  ///
+  /// Returns false, and logs, when the WebView has not handed over a navigator yet.
+  bool _resumeFromUrl(String url) {
+    final navigate = _navigate;
+    if (navigate == null) {
+      log('resume.ignored', {'reason': 'no active webview'});
+      return false;
+    }
+    final target = originOf(widget.url) + pathAndQueryOf(url);
+    log('resume.navigate', {'url': target});
+    navigate(target).catchError(
+      (Object error) =>
+          log('webview.navigate_failed', {'error': error.toString()}),
+    );
+    return true;
   }
 
   /// The one path events leave by, so the mid-build case above is handled once.
@@ -310,6 +353,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         });
       },
       onReloader: (reload) => _reload = reload,
+      onNavigator: (navigate) => _navigate = navigate,
       onLoadEnd: () => log('webview.loaded'),
       onLoadError: () {
         _emit(SuqoEvent.loadError(widget.session.sessionId));

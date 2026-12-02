@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'errors.dart';
 import 'log.dart';
+import 'resume.dart';
 import 'session.dart';
 import 'suqo_provider.dart';
 import 'types.dart';
@@ -30,6 +31,10 @@ class SuqoCheckout {
   ///
   /// Throws [SuqoConfigError] **before anything is shown** when [sessionId] is empty or the
   /// resolved base URL cannot produce a checkout URL.
+  ///
+  /// [appSuccessUrl], paired with [resumeFromUrl] on the way back, is this app's own return
+  /// link for a gateway that can hand control back to it directly instead of SUQO's shared
+  /// checkout domain — see [SuqoProvider.appSuccessUrl].
   static Future<SuqoOutcome> open(
     BuildContext context, {
     required String sessionId,
@@ -40,6 +45,7 @@ class SuqoCheckout {
     String? loadingLabel,
     bool? debug,
     SuqoEventSink? onEvent,
+    String? appSuccessUrl,
   }) {
     final defaults = SuqoProvider.maybeOf(context);
 
@@ -52,10 +58,13 @@ class SuqoCheckout {
 
     // Validated synchronously, before the route is pushed, so a caller has one failure
     // channel rather than two.
-    final url = buildCheckoutUrl(
-      resolveBaseUrl(baseUrl ?? defaults?.baseUrl, mode ?? defaults?.mode),
-      sessionId,
-      checkoutPath ?? defaults?.checkoutPath ?? kDefaultCheckoutPath,
+    final url = withAppSuccessUrl(
+      buildCheckoutUrl(
+        resolveBaseUrl(baseUrl ?? defaults?.baseUrl, mode ?? defaults?.mode),
+        sessionId,
+        checkoutPath ?? defaults?.checkoutPath ?? kDefaultCheckoutPath,
+      ),
+      appSuccessUrl ?? defaults?.appSuccessUrl,
     );
 
     // The same trimmed value `buildCheckoutUrl` resolved above, so the id the host sees on
@@ -122,5 +131,28 @@ class SuqoCheckout {
     session.settle(const Settlement.closed());
     session.deliver();
     return session.future;
+  }
+
+  /// Re-navigates the active checkout's WebView to a URL delivered outside it — an
+  /// `intent://`/custom-scheme deep link the platform handed this app directly (a return
+  /// from a bank's own app, say), rather than a result posted from inside the checkout page.
+  ///
+  /// Only [url]'s path, query and fragment are used; they are combined with the open
+  /// checkout's own, already-resolved origin — a deep link typically carries no real origin
+  /// of its own (a custom scheme is not a host), and even if it did, the checkout's origin is
+  /// the only one ever trusted. This is a transport for those query parameters into the
+  /// checkout page's own return route, never a shortcut around it: the page still runs the
+  /// same verification call and still posts its own result itself once it has, exactly as it
+  /// would reaching that route by a normal in-page navigation. Nothing here settles the
+  /// checkout directly from [url]'s own contents.
+  ///
+  /// Returns false, and logs under `debug`, when there is no checkout open to resume.
+  static bool resumeFromUrl(String url) {
+    final handler = activeResumeHandler;
+    if (handler == null) {
+      log('resume.ignored', {'reason': 'no active session'});
+      return false;
+    }
+    return handler(url);
   }
 }

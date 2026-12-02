@@ -49,6 +49,19 @@
 	</dict>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- This app's own return link, for appSuccessUrl — see main.dart and
+	     SuqoProvider.appSuccessUrl. A plain scheme on iOS, no intent:// wrapper (that only
+	     exists to preserve a scheme's exact case, and this one has no reason to be
+	     mixed-case). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>suqoexample</string>
+			</array>
+		</dict>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

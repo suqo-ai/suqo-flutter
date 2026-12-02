@@ -169,6 +169,7 @@ default.
 | `loadingLabel` | `Loading secure checkout`  | The line under the spinner. Pass `''` for a spinner alone.      |
 | `debug`        | `false`                    | Turns on this package's redacted logging.                       |
 | `onEvent`      | —                          | A debug stream for your own logs. Not a payment signal.         |
+| `appSuccessUrl`| —                          | eSewa only, native hand-off: see below.                          |
 
 There is no `insets` argument. The React Native package has one because React Native has no
 built-in safe-area values and has to measure them with a platform heuristic; Flutter has
@@ -239,6 +240,70 @@ import 'package:suqo_checkout/suqo_checkout.dart'
 `kLiveOrigin` / `kSandboxOrigin` are the two origins `mode` picks between; `resolveBaseUrl` is
 the same resolution `open` runs internally (`baseUrl`, else `mode`, defaulting to sandbox),
 exported for anywhere else in your app that needs to build a SUQO URL consistently.
+
+## `appSuccessUrl` and `resumeFromUrl`: a gateway returning straight into this app
+
+Most gateways return the buyer by navigating the WebView to a `redirect_url`/`success_url` on
+SUQO's own checkout domain, same-origin as the checkout page, which this package lets load
+normally so the page can run its own verification call. eSewa's mobile flow can instead hand
+control back through a deep link straight into your app — directly launching it, rather than
+navigating to a shared https domain your app has no way to claim as its own (no single app can
+claim Android App Links / iOS Universal Links ownership of a domain every merchant using SUQO
+shares).
+
+**Sending**, via `appSuccessUrl`:
+
+```dart
+final outcome = await SuqoCheckout.open(
+  context,
+  sessionId: 'cks_9f2c41a8',
+  appSuccessUrl: 'myapp://payment-success',
+);
+```
+
+A plain custom scheme is enough, and is the same value on both platforms —
+`myapp://payment-success`, no Android `intent://` wrapper. That wrapper (see
+["`intent://` is Android-only"](#intent-is-android-only) below) exists only to preserve a
+scheme's exact letter-casing past `url_launcher`'s own lowercasing; a scheme you chose yourself
+has no reason to be mixed-case, so there is nothing here for the wrapper to protect. Leave it
+unset and eSewa behaves exactly as it did before this existed.
+
+**Receiving**, via `SuqoCheckout.resumeFromUrl`:
+
+```dart
+final resumed = SuqoCheckout.resumeFromUrl('myapp://payment-success?pidx=abc123');
+```
+
+It does **not** settle the checkout from the deep link's own query string — that would be
+exactly the client-trust mistake this package avoids everywhere else (see "The outcome is a
+signal to navigate, not proof of fulfilment" above). Only the path, query and fragment are
+used; they are combined with the open checkout's own already-resolved origin, and the WebView
+re-navigates there — the same `/payment-success` page a normal https return would have reached,
+running the same verification call and posting the same result itself. The deep link is a
+transport into that page, never a shortcut around it. Returns `false` when there is no checkout
+open to resume into.
+
+Unlike `@suqo/react-native`, there is no always-mounted provider holding a handle here —
+`SuqoCheckout.open` pushes a new route per call, same as [the note above](#there-is-no-provider-to-mount)
+— so `resumeFromUrl` reaches whichever checkout screen is currently pushed, if one is, rather
+than something you hold a reference to.
+
+**Putting it together** — this package has no opinion on how your app receives a deep link in
+the first place (`app_links`, `go_router`, a platform channel, anything). The example app
+(`example/`) uses `app_links`:
+
+1. Declare your scheme: an intent-filter for `myapp` in `AndroidManifest.xml` (see
+   `example/android/app/src/main/AndroidManifest.xml`), a `CFBundleURLTypes` entry for `myapp`
+   in `Info.plist` (see `example/ios/Runner/Info.plist`).
+2. Pass `appSuccessUrl: 'myapp://payment-success'` to `SuqoCheckout.open`.
+3. Listen for the link and call `resumeFromUrl` — see `_listenForDeepLinks` in
+   `example/lib/main.dart`.
+4. Test it without a live eSewa payment: `adb shell am start -a android.intent.action.VIEW -d
+   "myapp://payment-success?pidx=mock123"` (or `xcrun simctl openurl booted
+   "myapp://payment-success?pidx=mock123"` on iOS) while a checkout is open and awaiting a
+   result. Turn on `debug` and watch `onEvent` for `resume.navigate` to confirm it reached
+   `resumeFromUrl`, followed by the usual `alive`/`ready`/`settled` sequence once the WebView
+   finishes the real verification call.
 
 ## What the buyer sees
 

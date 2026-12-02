@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:suqo_checkout/src/bridge.dart';
+import 'package:suqo_checkout/src/resume.dart' as resume;
 import 'package:suqo_checkout/src/session.dart';
+import 'package:suqo_checkout/src/suqo_checkout.dart';
 import 'package:suqo_checkout/src/types.dart';
 import 'package:suqo_checkout/src/ui/checkout_screen.dart';
 import 'package:suqo_checkout/src/ui/checkout_webview.dart';
@@ -24,6 +26,9 @@ class Harness {
   /// remounting it on the original checkout URL.
   int reloads = 0;
 
+  /// Every URL the screen asked the WebView to navigate to via `resumeFromUrl`, in order.
+  final List<String> navigated = <String>[];
+
   /// Stands in for a message arriving on the JavaScript channel.
   void send(InboundMessage message) => handlers.onMessage(message);
 }
@@ -31,6 +36,7 @@ class Harness {
 Future<Harness> pumpScreen(
   WidgetTester tester, {
   String loadingLabel = 'Loading secure checkout',
+  String url = 'https://test.suqo.ai/c/cks_abc',
 }) async {
   final events = <SuqoEvent>[];
   final session = CheckoutSession(sessionId: 'cks_abc', onEvent: events.add);
@@ -40,7 +46,7 @@ Future<Harness> pumpScreen(
     MaterialApp(
       home: CheckoutScreen(
         session: session,
-        url: 'https://test.suqo.ai/c/cks_abc',
+        url: url,
         title: 'Secure payment',
         loadingLabel: loadingLabel,
         debug: false,
@@ -49,6 +55,7 @@ Future<Harness> pumpScreen(
           harness.handlers = handlers;
           // What the real CheckoutWebView does at the end of its initState.
           handlers.onReloader?.call(() async => harness.reloads++);
+          handlers.onNavigator?.call((url) async => harness.navigated.add(url));
           return const SizedBox.expand();
         },
       ),
@@ -364,5 +371,87 @@ void main() {
     await tester.pump();
 
     expect(harness.session.outcome, isA<SuqoSuccess>());
+  });
+
+  group('SuqoCheckout.resumeFromUrl', () {
+    testWidgets(
+        "rebuilds the deep link onto the checkout's own origin and navigates there",
+        (tester) async {
+      final harness = await pumpScreen(tester);
+
+      final resumed = SuqoCheckout.resumeFromUrl(
+          'suqoexample://payment-success?pidx=mock123');
+      await tester.pump();
+
+      expect(resumed, isTrue);
+      expect(
+        harness.navigated,
+        ['https://test.suqo.ai/payment-success?pidx=mock123'],
+      );
+    });
+
+    testWidgets(
+        'does not remount the WebView — the navigation happens in place',
+        (tester) async {
+      var builds = 0;
+      final events = <SuqoEvent>[];
+      final session =
+          CheckoutSession(sessionId: 'cks_abc', onEvent: events.add);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CheckoutScreen(
+            session: session,
+            url: 'https://test.suqo.ai/c/cks_abc',
+            title: 'Secure payment',
+            loadingLabel: '',
+            debug: false,
+            webViewBuilder: (handlers) {
+              builds++;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      );
+      expect(builds, 1);
+
+      SuqoCheckout.resumeFromUrl('suqoexample://payment-success?pidx=1');
+      await tester.pump();
+
+      expect(builds, 1);
+    });
+
+    testWidgets(
+        'settles nothing by itself — only the page posting a result does',
+        (tester) async {
+      // The whole point: a deep link is a transport into the checkout page's own return
+      // route, never a shortcut that trusts its query string directly.
+      final harness = await pumpScreen(tester);
+
+      SuqoCheckout.resumeFromUrl(
+        'suqoexample://payment-success?pidx=mock123&status=success',
+      );
+      await tester.pump();
+
+      expect(harness.session.outcome, isNull);
+
+      harness.send(const ResultMessage('success', {'pidx': 'mock123'}, null));
+      await tester.pump();
+
+      expect(harness.session.outcome, isA<SuqoSuccess>());
+    });
+
+    testWidgets('does nothing when there is no checkout screen pushed',
+        (tester) async {
+      // `flutter_test` does not reliably dispose one test's widget tree just because the
+      // next test started pumping its own — in production this is always cleared by
+      // `dispose()`, via `Navigator.pop`, but this test wants "nothing is registered"
+      // regardless of whatever an earlier test in this file left mounted.
+      resume.activeResumeHandler = null;
+
+      final resumed =
+          SuqoCheckout.resumeFromUrl('suqoexample://payment-success');
+      expect(resumed, isFalse);
+    });
   });
 }
