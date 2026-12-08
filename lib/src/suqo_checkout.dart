@@ -9,6 +9,45 @@ import 'types.dart';
 import 'ui/checkout_screen.dart';
 import 'urls.dart';
 
+/// Resolves the URL [SuqoCheckout.open] loads: per-call arguments falling back to [defaults]
+/// (the nearest [SuqoProvider], or null), then to the package default — identical precedence
+/// to every other option `open` accepts.
+///
+/// A standalone, `@visibleForTesting` function rather than inline in `open` so the
+/// argument-resolution and hash-param wiring can be tested directly, without pushing a route
+/// or constructing a `BuildContext` — `open` always renders a real `CheckoutWebView`, which
+/// `webview_flutter` cannot create under a widget tester.
+@visibleForTesting
+String resolveOpenUrl({
+  required String sessionId,
+  SuqoMode? mode,
+  String? baseUrl,
+  String? checkoutPath,
+  String? appSuccessUrl,
+  String? theme,
+  String? backgroundColor,
+  String? textColor,
+  String? borderColor,
+  String? borderSelectedColor,
+  String? primaryColor,
+  SuqoProvider? defaults,
+}) {
+  return withHashParams(
+    buildCheckoutUrl(
+      resolveBaseUrl(baseUrl ?? defaults?.baseUrl, mode ?? defaults?.mode),
+      sessionId,
+      checkoutPath ?? defaults?.checkoutPath ?? kDefaultCheckoutPath,
+    ),
+    appSuccessUrl: appSuccessUrl ?? defaults?.appSuccessUrl,
+    theme: theme ?? defaults?.theme,
+    backgroundColor: backgroundColor ?? defaults?.backgroundColor,
+    textColor: textColor ?? defaults?.textColor,
+    borderColor: borderColor ?? defaults?.borderColor,
+    borderSelectedColor: borderSelectedColor ?? defaults?.borderSelectedColor,
+    primaryColor: primaryColor ?? defaults?.primaryColor,
+  );
+}
+
 /// Opens the SUQO checkout.
 ///
 /// The host app's own backend creates the checkout session and holds its id. This opens
@@ -35,6 +74,13 @@ class SuqoCheckout {
   /// [appSuccessUrl], paired with [resumeFromUrl] on the way back, is this app's own return
   /// link for a gateway that can hand control back to it directly instead of SUQO's shared
   /// checkout domain — see [SuqoProvider.appSuccessUrl].
+  ///
+  /// [theme], [backgroundColor], [textColor], [borderColor], [borderSelectedColor] and
+  /// [primaryColor] theme the embedded checkout page itself — `theme: 'dark'` for SUQO's
+  /// built-in dark palette (overrides every colour below), or any of the five colours to keep
+  /// SUQO's default for the rest. Accepted hex format, contrast-guarding and what happens to an
+  /// invalid value are all the checkout page's own job, not this SDK's — see README.md
+  /// "Theming the embed".
   static Future<SuqoOutcome> open(
     BuildContext context, {
     required String sessionId,
@@ -46,6 +92,12 @@ class SuqoCheckout {
     bool? debug,
     SuqoEventSink? onEvent,
     String? appSuccessUrl,
+    String? theme,
+    String? backgroundColor,
+    String? textColor,
+    String? borderColor,
+    String? borderSelectedColor,
+    String? primaryColor,
   }) {
     final defaults = SuqoProvider.maybeOf(context);
 
@@ -58,13 +110,19 @@ class SuqoCheckout {
 
     // Validated synchronously, before the route is pushed, so a caller has one failure
     // channel rather than two.
-    final url = withHashParams(
-      buildCheckoutUrl(
-        resolveBaseUrl(baseUrl ?? defaults?.baseUrl, mode ?? defaults?.mode),
-        sessionId,
-        checkoutPath ?? defaults?.checkoutPath ?? kDefaultCheckoutPath,
-      ),
-      appSuccessUrl: appSuccessUrl ?? defaults?.appSuccessUrl,
+    final url = resolveOpenUrl(
+      sessionId: sessionId,
+      mode: mode,
+      baseUrl: baseUrl,
+      checkoutPath: checkoutPath,
+      appSuccessUrl: appSuccessUrl,
+      theme: theme,
+      backgroundColor: backgroundColor,
+      textColor: textColor,
+      borderColor: borderColor,
+      borderSelectedColor: borderSelectedColor,
+      primaryColor: primaryColor,
+      defaults: defaults,
     );
 
     // The same trimmed value `buildCheckoutUrl` resolved above, so the id the host sees on
