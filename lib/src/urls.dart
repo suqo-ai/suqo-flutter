@@ -120,19 +120,68 @@ String pathAndQueryOf(String url) {
   return rest.startsWith('/') ? rest : '/$rest';
 }
 
-/// Appends the app's own return link onto the checkout URL, as `#appSuccessUrl=<encoded>`.
+/// Exact names, in append order, the checkout page's `src/lib/embed/theme.ts` reads off its
+/// own URL hash. Shared with the browser SDK's `THEME_HASH_PARAMS`
+/// (`js-checkout/public/suqo-checkout.js`) — the two must stay in sync.
+const List<String> kThemeHashParams = [
+  'theme',
+  'backgroundColor',
+  'textColor',
+  'borderColor',
+  'borderSelectedColor',
+  'primaryColor',
+];
+
+/// Appends the app's own return link and/or theme/colour overrides onto the checkout URL, as
+/// `#appSuccessUrl=<encoded>&theme=<encoded>&...`.
 ///
-/// Rides in the hash, not the query string, for the same reason the browser SDK puts its
-/// host origin there: NPS appends its own return parameters with a literal `?` rather than
-/// `&`, so anything added to a query string that reaches a gateway comes back mangled. A hash
-/// never leaves the WebView.
+/// All of this rides in the hash, not the query string, for the same reason the browser SDK
+/// puts its host origin there: NPS appends its own return parameters with a literal `?` rather
+/// than `&`, so anything added to a query string that reaches a gateway comes back mangled. A
+/// hash never leaves the WebView. The six theme/colour params ride along for the same reason —
+/// `appSuccessUrl` already proved this is a safe place for host-supplied values the checkout
+/// page, not the gateway, is meant to read.
 ///
-/// Returns [url] unchanged when [appSuccessUrl] is null or blank: most integrations need
-/// nothing here, and an empty `#appSuccessUrl=` would be worse than no hash at all — something
-/// present for the checkout page to fail trying to use.
-String withAppSuccessUrl(String url, String? appSuccessUrl) {
-  if (appSuccessUrl == null || appSuccessUrl.trim().isEmpty) return url;
-  return '$url#appSuccessUrl=${Uri.encodeComponent(appSuccessUrl.trim())}';
+/// Each value is skipped — not emitted at all, not emitted empty — when it is null or
+/// blank/whitespace-only: most integrations need none of this, and an empty `#theme=` would be
+/// worse than no hash at all — something present for the checkout page to fail trying to use.
+/// A value that is given is trimmed and `Uri.encodeComponent`-encoded verbatim; this function
+/// does no hex-checking or contrast-guarding of the colour values — that is the checkout page's
+/// own job (`theme.ts`), exactly as it is for `js-checkout`'s `appendThemeParams`.
+///
+/// Returns [url] unchanged when nothing is given at all.
+String withHashParams(
+  String url, {
+  String? appSuccessUrl,
+  String? theme,
+  String? backgroundColor,
+  String? textColor,
+  String? borderColor,
+  String? borderSelectedColor,
+  String? primaryColor,
+}) {
+  final values = <String, String?>{
+    'theme': theme,
+    'backgroundColor': backgroundColor,
+    'textColor': textColor,
+    'borderColor': borderColor,
+    'borderSelectedColor': borderSelectedColor,
+    'primaryColor': primaryColor,
+  };
+
+  final params = <String>[];
+  if (appSuccessUrl != null && appSuccessUrl.trim().isNotEmpty) {
+    params.add('appSuccessUrl=${Uri.encodeComponent(appSuccessUrl.trim())}');
+  }
+  for (final key in kThemeHashParams) {
+    final value = values[key];
+    if (value != null && value.trim().isNotEmpty) {
+      params.add('$key=${Uri.encodeComponent(value.trim())}');
+    }
+  }
+
+  if (params.isEmpty) return url;
+  return '$url#${params.join('&')}';
 }
 
 /// What the WebView should do with a navigation it is about to start.

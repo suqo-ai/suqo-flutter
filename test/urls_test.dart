@@ -144,12 +144,12 @@ void main() {
     });
   });
 
-  group('withAppSuccessUrl', () {
+  group('withHashParams', () {
     const checkoutUrl = 'https://test.suqo.ai/c/abc-123';
 
     test("appends the app's own return link as a hash, not a query param", () {
       expect(
-        withAppSuccessUrl(checkoutUrl, 'suqoexample://payment-success'),
+        withHashParams(checkoutUrl, appSuccessUrl: 'suqoexample://payment-success'),
         '$checkoutUrl#appSuccessUrl=suqoexample%3A%2F%2Fpayment-success',
       );
     });
@@ -158,16 +158,49 @@ void main() {
         'percent-encodes a value that itself carries a fragment, like an intent:// wrapper',
         () {
       const value = 'intent://payment-success#Intent;scheme=suqoexample;end';
-      final result = withAppSuccessUrl(checkoutUrl, value);
+      final result = withHashParams(checkoutUrl, appSuccessUrl: value);
       expect(
           result, '$checkoutUrl#appSuccessUrl=${Uri.encodeComponent(value)}');
       expect(result.indexOf('#'), result.lastIndexOf('#'));
     });
 
     test('leaves the url unchanged when nothing is given', () {
-      expect(withAppSuccessUrl(checkoutUrl, null), checkoutUrl);
-      expect(withAppSuccessUrl(checkoutUrl, ''), checkoutUrl);
-      expect(withAppSuccessUrl(checkoutUrl, '   '), checkoutUrl);
+      expect(withHashParams(checkoutUrl), checkoutUrl);
+      expect(withHashParams(checkoutUrl, appSuccessUrl: ''), checkoutUrl);
+      expect(withHashParams(checkoutUrl, appSuccessUrl: '   '), checkoutUrl);
+    });
+
+    test('appends a single theme param', () {
+      expect(withHashParams(checkoutUrl, theme: 'dark'), '$checkoutUrl#theme=dark');
+    });
+
+    test('appends multiple colour params in kThemeHashParams order', () {
+      expect(
+        withHashParams(checkoutUrl, backgroundColor: '#101010', textColor: '#FFFFFF'),
+        '$checkoutUrl#backgroundColor=%23101010&textColor=%23FFFFFF',
+      );
+    });
+
+    test('skips an empty or whitespace-only colour value, not emitting the key at all', () {
+      expect(withHashParams(checkoutUrl, theme: ''), checkoutUrl);
+      expect(withHashParams(checkoutUrl, primaryColor: '   '), checkoutUrl);
+    });
+
+    test('percent-encodes a colour value containing structural URL characters', () {
+      final result = withHashParams(checkoutUrl, primaryColor: '#00A86B&evil=1');
+      expect(result, '$checkoutUrl#primaryColor=${Uri.encodeComponent('#00A86B&evil=1')}');
+      expect(result.split('#').length, 2); // exactly one '#', no second fragment opened
+    });
+
+    test('joins appSuccessUrl and theme params with one # and &, not two #s', () {
+      final result = withHashParams(
+        checkoutUrl,
+        appSuccessUrl: 'suqoexample://payment-success',
+        theme: 'dark',
+      );
+      expect(result, startsWith('$checkoutUrl#appSuccessUrl='));
+      expect(result, endsWith('&theme=dark'));
+      expect('#'.allMatches(result).length, 1);
     });
   });
 

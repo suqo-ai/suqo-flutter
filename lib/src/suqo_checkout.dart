@@ -58,13 +58,13 @@ class SuqoCheckout {
 
     // Validated synchronously, before the route is pushed, so a caller has one failure
     // channel rather than two.
-    final url = withAppSuccessUrl(
+    final url = withHashParams(
       buildCheckoutUrl(
         resolveBaseUrl(baseUrl ?? defaults?.baseUrl, mode ?? defaults?.mode),
         sessionId,
         checkoutPath ?? defaults?.checkoutPath ?? kDefaultCheckoutPath,
       ),
-      appSuccessUrl ?? defaults?.appSuccessUrl,
+      appSuccessUrl: appSuccessUrl ?? defaults?.appSuccessUrl,
     );
 
     // The same trimmed value `buildCheckoutUrl` resolved above, so the id the host sees on
