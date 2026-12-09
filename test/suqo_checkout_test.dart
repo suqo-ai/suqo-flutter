@@ -48,5 +48,44 @@ void main() {
       final url = resolveOpenUrl(sessionId: 'cks_abc');
       expect(url, 'https://test.suqo.ai/c/cks_abc');
     });
+
+    test('threads each of the six per-call args into its own, correctly named hash entry', () {
+      // Distinct sentinel per field so a cross-wire (e.g. textColor landing under
+      // borderColor) fails this test even though every value is still a String.
+      final url = resolveOpenUrl(
+        sessionId: 'cks_abc',
+        theme: 'theme-val',
+        backgroundColor: 'background-val',
+        textColor: 'text-val',
+        borderColor: 'border-val',
+        borderSelectedColor: 'border-selected-val',
+        primaryColor: 'primary-val',
+      );
+      expect(
+        url,
+        'https://test.suqo.ai/c/cks_abc#theme=theme-val&backgroundColor=background-val'
+        '&textColor=text-val&borderColor=border-val'
+        '&borderSelectedColor=border-selected-val&primaryColor=primary-val',
+      );
+    });
+
+    test('falls back to each of the six SuqoProvider defaults independently', () {
+      const defaults = SuqoProvider(
+        theme: 'theme-def',
+        backgroundColor: 'background-def',
+        textColor: 'text-def',
+        borderColor: 'border-def',
+        borderSelectedColor: 'border-selected-def',
+        primaryColor: 'primary-def',
+        child: SizedBox(),
+      );
+      final url = resolveOpenUrl(sessionId: 'cks_abc', defaults: defaults);
+      expect(
+        url,
+        'https://test.suqo.ai/c/cks_abc#theme=theme-def&backgroundColor=background-def'
+        '&textColor=text-def&borderColor=border-def'
+        '&borderSelectedColor=border-selected-def&primaryColor=primary-def',
+      );
+    });
   });
 }
