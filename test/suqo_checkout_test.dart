@@ -22,7 +22,8 @@ void main() {
       );
     });
 
-    test('falls back to the SuqoProvider default when no per-call arg is given', () {
+    test('falls back to the SuqoProvider default when no per-call arg is given',
+        () {
       const defaults = SuqoProvider(
         theme: 'dark',
         child: SizedBox(),
@@ -44,12 +45,15 @@ void main() {
       expect(url, 'https://test.suqo.ai/c/cks_abc#primaryColor=%2300A86B');
     });
 
-    test('leaves the URL unchanged when no theme/colour args are given at all', () {
+    test('leaves the URL unchanged when no theme/colour args are given at all',
+        () {
       final url = resolveOpenUrl(sessionId: 'cks_abc');
       expect(url, 'https://test.suqo.ai/c/cks_abc');
     });
 
-    test('threads each of the six per-call args into its own, correctly named hash entry', () {
+    test(
+        'threads each of the six per-call args into its own, correctly named hash entry',
+        () {
       // Distinct sentinel per field so a cross-wire (e.g. textColor landing under
       // borderColor) fails this test even though every value is still a String.
       final url = resolveOpenUrl(
@@ -69,7 +73,8 @@ void main() {
       );
     });
 
-    test('falls back to each of the six SuqoProvider defaults independently', () {
+    test('falls back to each of the six SuqoProvider defaults independently',
+        () {
       const defaults = SuqoProvider(
         theme: 'theme-def',
         backgroundColor: 'background-def',
