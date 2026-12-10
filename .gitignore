@@ -13,3 +13,6 @@ example/pubspec.lock
 # Release tooling (installed with npm install --no-save in CI only)
 node_modules/
 .next-notes.md
+
+# Local planning docs, not published
+doc/superpowers/
