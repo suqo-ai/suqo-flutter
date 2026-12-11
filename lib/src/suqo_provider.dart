@@ -22,6 +22,12 @@ class SuqoProvider extends InheritedWidget {
     this.debug,
     this.onEvent,
     this.appSuccessUrl,
+    this.theme,
+    this.backgroundColor,
+    this.textColor,
+    this.borderColor,
+    this.borderSelectedColor,
+    this.primaryColor,
   });
 
   /// `live` → `app.suqo.ai`, `sandbox` → `test.suqo.ai`. Defaults to sandbox.
@@ -56,6 +62,24 @@ class SuqoProvider extends InheritedWidget {
   /// existed.
   final String? appSuccessUrl;
 
+  /// Theme the embedded checkout page. See `SuqoCheckout.open`'s doc for the full contract.
+  final String? theme;
+
+  /// See `SuqoCheckout.open`'s doc for the full contract.
+  final String? backgroundColor;
+
+  /// See `SuqoCheckout.open`'s doc for the full contract.
+  final String? textColor;
+
+  /// See `SuqoCheckout.open`'s doc for the full contract.
+  final String? borderColor;
+
+  /// See `SuqoCheckout.open`'s doc for the full contract.
+  final String? borderSelectedColor;
+
+  /// See `SuqoCheckout.open`'s doc for the full contract.
+  final String? primaryColor;
+
   /// The nearest provider, or null when none is mounted.
   ///
   /// Reads without registering a dependency. `SuqoCheckout.open` is called from a tap
@@ -78,5 +102,11 @@ class SuqoProvider extends InheritedWidget {
       loadingLabel != oldWidget.loadingLabel ||
       debug != oldWidget.debug ||
       onEvent != oldWidget.onEvent ||
-      appSuccessUrl != oldWidget.appSuccessUrl;
+      appSuccessUrl != oldWidget.appSuccessUrl ||
+      theme != oldWidget.theme ||
+      backgroundColor != oldWidget.backgroundColor ||
+      textColor != oldWidget.textColor ||
+      borderColor != oldWidget.borderColor ||
+      borderSelectedColor != oldWidget.borderSelectedColor ||
+      primaryColor != oldWidget.primaryColor;
 }

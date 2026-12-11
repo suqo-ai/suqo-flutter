@@ -124,6 +124,10 @@ class _HomePageState extends State<HomePage> {
         // SUQO's shared checkout domain. See `_listenForDeepLinks` above, the route this
         // actually lands on.
         appSuccessUrl: kAppSuccessUrl,
+        // Uncomment to render the embedded checkout in SUQO's built-in dark palette — or
+        // swap for your own colours, e.g. backgroundColor/textColor/primaryColor. See
+        // README.md "Theming the embed".
+        // theme: 'dark',
       );
 
       if (!mounted) return;

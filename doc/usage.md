@@ -170,11 +170,40 @@ default.
 | `debug`        | `false`                    | Turns on this package's redacted logging.                       |
 | `onEvent`      | —                          | A debug stream for your own logs. Not a payment signal.         |
 | `appSuccessUrl`| —                          | eSewa only, native hand-off: see below.                          |
+| `theme`        | —                          | SUQO's built-in dark palette. See "Theming the embed" below.    |
+| `backgroundColor` | —                       | Host background colour. See "Theming the embed" below.          |
+| `textColor`    | —                          | Host text colour. See "Theming the embed" below.                |
+| `borderColor`  | —                          | Borders and dividers. See "Theming the embed" below.             |
+| `borderSelectedColor` | —                   | Selected payment method's border colour. See "Theming the embed" below. |
+| `primaryColor` | —                          | Host accent/button colour. See "Theming the embed" below.        |
 
 There is no `insets` argument. The React Native package has one because React Native has no
 built-in safe-area values and has to measure them with a platform heuristic; Flutter has
 `MediaQuery.viewPadding`, which is the real thing, so the screen reads it and there is nothing
 to pass.
+
+## Theming the embed
+
+Three cases, in priority order:
+
+1. `theme: 'dark'` — SUQO's built-in dark palette. Overrides every colour param below.
+2. No `theme`, one or more of `backgroundColor` / `textColor` / `borderColor` /
+   `borderSelectedColor` / `primaryColor` — the embedded page takes whichever of your colours
+   you give it and keeps its own default for the rest.
+3. Neither — SUQO's light defaults.
+
+Colours are 3- or 6-digit hex, with or without a leading `#` (`#fff`, `fff`, `#00A86B` all
+work). An invalid value is always dropped. Two contrast guards apply on top of that:
+`backgroundColor` and `textColor` are checked **as a pair** against WCAG AA (4.5:1) — if you set
+only one, it's checked against SUQO's default for the other, and a failing pair drops **both**,
+not just the one you set — so a dark `backgroundColor` needs a light `textColor` alongside it,
+or it won't take effect at all. `primaryColor` is checked on its own, against the Pay button's
+white label (3:1), and dropped alone if it fails. `borderColor` and `borderSelectedColor` have
+no contrast check. None of this validation happens in this package — it all happens on the
+checkout page's own side, and a value it rejects just falls back to its own default.
+
+It's safe to ship ahead of a SUQO deployment that doesn't yet understand these params: unknown
+hash fragments are simply ignored there, so an older checkout keeps rendering its own defaults.
 
 ### `onEvent` — every shape it can send
 

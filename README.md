@@ -84,9 +84,38 @@ Anything it sets can still be passed per call, and a per-call value always wins.
 | `debug` | `false` | Turns on this package's redacted logging. |
 | `onEvent` | — | A debug stream for your own logs. Not a payment signal. |
 | `appSuccessUrl` | — | This app's own return link, for eSewa. See [below](#appsuccessurl-and-resumefromurl-a-gateway-returning-straight-into-this-app). |
+| `theme` | — | SUQO's built-in dark palette. See [below](#theming-the-embed). |
+| `backgroundColor` | — | Host background colour. See [below](#theming-the-embed). |
+| `textColor` | — | Host text colour. See [below](#theming-the-embed). |
+| `borderColor` | — | Borders and dividers. See [below](#theming-the-embed). |
+| `borderSelectedColor` | — | Selected payment method's border colour. See [below](#theming-the-embed). |
+| `primaryColor` | — | Host accent/button colour. See [below](#theming-the-embed). |
 
 Sandbox is the default on purpose: an app that names neither `mode` nor `baseUrl` cannot
 take a live payment by accident.
+
+## Theming the embed
+
+Three cases, in priority order:
+
+1. `theme: 'dark'` — SUQO's built-in dark palette. Overrides every colour param below.
+2. No `theme`, one or more of `backgroundColor` / `textColor` / `borderColor` /
+   `borderSelectedColor` / `primaryColor` — the embedded page takes whichever of your colours
+   you give it and keeps its own default for the rest.
+3. Neither — SUQO's light defaults.
+
+Colours are 3- or 6-digit hex, with or without a leading `#` (`#fff`, `fff`, `#00A86B` all
+work). An invalid value is always dropped. Two contrast guards apply on top of that:
+`backgroundColor` and `textColor` are checked **as a pair** against WCAG AA (4.5:1) — if you set
+only one, it's checked against SUQO's default for the other, and a failing pair drops **both**,
+not just the one you set — so a dark `backgroundColor` needs a light `textColor` alongside it,
+or it won't take effect at all. `primaryColor` is checked on its own, against the Pay button's
+white label (3:1), and dropped alone if it fails. `borderColor` and `borderSelectedColor` have
+no contrast check. None of this validation happens in this package — it all happens on the
+checkout page's own side, and a value it rejects just falls back to its own default.
+
+It's safe to ship ahead of a SUQO deployment that doesn't yet understand these params: unknown
+hash fragments are simply ignored there, so an older checkout keeps rendering its own defaults.
 
 ## Outcomes
 
